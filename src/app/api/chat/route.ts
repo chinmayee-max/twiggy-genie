@@ -77,8 +77,9 @@ export async function POST(req: Request) {
       );
     }
 
-    const url = new URL(req.url);
-    const baseUrl = `${url.protocol}//${url.host}`;
+    const port = process.env.PORT || "3000";
+      const baseUrl = `http://127.0.0.1:${port}`;
+    
     const toolCalls: Array<{
       tool: string;
       args: Record<string, unknown>;
