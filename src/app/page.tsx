@@ -14,10 +14,10 @@ type CartItem = {
 type CartState = { items: CartItem[]; totalAmount: number };
 
 const QUICK_PROMPTS = [
-  "search restaurants",
-  "show veg dishes",
-  "preview order",
-  "add D0002",
+  { label: "Search restaurants", emoji: "🍽️", value: "search restaurants" },
+  { label: "Show veg dishes", emoji: "🥗", value: "show veg dishes" },
+  { label: "Preview order", emoji: "🧾", value: "preview order" },
+  { label: "Test guardrail (D0002)", emoji: "🛡️", value: "add D0002" },
 ];
 
 function isBlockedResult(result: unknown): boolean {
@@ -30,6 +30,80 @@ function isBlockedResult(result: unknown): boolean {
     str.includes("guardrail") ||
     str.includes("requires explicit confirmation") ||
     str.includes("confirmedabove2000")
+  );
+}
+
+/** Lightweight inline formatter so Genie's **bold** and ### headings render cleanly */
+function renderFormattedInline(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return (
+        <strong key={i} className="font-semibold text-stone-900">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
+}
+
+function FormattedMessage({ text }: { text: string }) {
+  const lines = text.split("\n");
+  return (
+    <div className="space-y-1">
+      {lines.map((line, i) => {
+        const trimmed = line.trim();
+        if (!trimmed) return <div key={i} className="h-1.5" />;
+
+        // Headings (### ...)
+        if (trimmed.startsWith("###")) {
+          return (
+            <h4
+              key={i}
+              className="text-sm font-bold text-stone-900 pt-2 first:pt-0"
+            >
+              {renderFormattedInline(trimmed.replace(/^###\s*/, ""))}
+            </h4>
+          );
+        }
+
+        // Bullet points (* ... or - ...)
+        if (trimmed.startsWith("* ") || trimmed.startsWith("- ")) {
+          return (
+            <div key={i} className="flex items-start gap-2 pl-1">
+              <span className="text-orange-500 mt-1 text-[10px]">●</span>
+              <p className="leading-relaxed">
+                {renderFormattedInline(trimmed.slice(2))}
+              </p>
+            </div>
+          );
+        }
+
+        // Numbered list (1. ...)
+        if (/^\d+\.\s/.test(trimmed)) {
+          const match = trimmed.match(/^(\d+\.)\s(.*)$/);
+          if (match) {
+            return (
+              <div key={i} className="flex items-start gap-2 pl-0.5">
+                <span className="text-orange-600 font-semibold text-xs mt-0.5 min-w-[1.2rem]">
+                  {match[1]}
+                </span>
+                <p className="leading-relaxed">
+                  {renderFormattedInline(match[2])}
+                </p>
+              </div>
+            );
+          }
+        }
+
+        return (
+          <p key={i} className="leading-relaxed">
+            {renderFormattedInline(line)}
+          </p>
+        );
+      })}
+    </div>
   );
 }
 
@@ -74,9 +148,9 @@ export default function Home() {
         setMessages([
           {
             role: "assistant",
-            text: `Session active for ${city} (${diet}${
-              allergens.trim() ? `, avoiding: ${allergens.trim()}` : ""
-            }).\nUse the prompt chips below or type a request to test the 8 MCP tools and guardrails.`,
+            text: `Hey! I'm **Twiggy Genie** 🍽️\nYour session is active for **${city}** (**${diet}**${
+              allergens.trim() ? `, avoiding: **${allergens.trim()}**` : ""
+            }).\n\nTap a quick chip below or tell me what you're craving!`,
           },
         ]);
       }
@@ -130,43 +204,50 @@ export default function Home() {
   const requiresHighValueConfirm = cartTotal > 2000;
 
   return (
-    <main className="min-h-screen bg-neutral-50 text-black font-sans p-4 md:p-6">
+    <main className="min-h-screen bg-gradient-to-br from-orange-50/70 via-stone-50 to-amber-50/50 text-stone-900 font-sans p-4 md:p-6">
       <div className="max-w-7xl mx-auto space-y-5">
         {/* Top Header */}
-        <header className="bg-white border border-black p-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-xl font-bold tracking-tight">Twiggy Genie</h1>
-              <span className="text-[11px] font-mono uppercase tracking-wider border border-black px-1.5 py-0.5">
-                MCP • 8 Tools
-              </span>
+        <header className="bg-white/95 backdrop-blur border border-stone-200 rounded-2xl shadow-sm p-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center text-white text-xl shadow-sm">
+              🍽️
             </div>
-            <p className="text-xs text-neutral-600">
-              AI food-ordering commerce agent with server-side dietary &amp; spending guardrails
-            </p>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg font-bold tracking-tight text-stone-900">
+                  Twiggy Genie
+                </h1>
+                <span className="text-[10px] font-semibold uppercase tracking-wider bg-orange-100 text-orange-700 px-2 py-0.5 rounded-full">
+                  MCP • 8 Tools
+                </span>
+              </div>
+              <p className="text-xs text-stone-500">
+                AI food-ordering assistant with server-side dietary &amp; spending guardrails
+              </p>
+            </div>
           </div>
 
           {!token ? (
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <select
-                className="border border-black bg-white px-2.5 py-1.5 font-medium"
+                className="border border-stone-200 bg-stone-50 rounded-xl px-3 py-2 font-medium text-stone-700 focus:outline-none focus:ring-2 focus:ring-orange-400"
                 value={diet}
                 onChange={(e) => setDiet(e.target.value as typeof diet)}
                 aria-label="Dietary preference"
               >
-                <option value="veg">Veg</option>
-                <option value="jain">Jain</option>
-                <option value="eggetarian">Eggetarian</option>
-                <option value="nonveg">Non-veg</option>
+                <option value="veg">🥬 Veg</option>
+                <option value="jain">🌱 Jain</option>
+                <option value="eggetarian">🥚 Eggetarian</option>
+                <option value="nonveg">🍗 Non-veg</option>
               </select>
               <input
-                className="border border-black px-2.5 py-1.5 w-28"
+                className="border border-stone-200 bg-stone-50 rounded-xl px-3 py-2 w-28 focus:outline-none focus:ring-2 focus:ring-orange-400"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 placeholder="City"
               />
               <input
-                className="border border-black px-2.5 py-1.5 w-36"
+                className="border border-stone-200 bg-stone-50 rounded-xl px-3 py-2 w-36 focus:outline-none focus:ring-2 focus:ring-orange-400"
                 value={allergens}
                 onChange={(e) => setAllergens(e.target.value)}
                 placeholder="Allergens (comma-sep)"
@@ -174,25 +255,25 @@ export default function Home() {
               <button
                 onClick={startSession}
                 disabled={loading}
-                className="bg-black text-white px-4 py-1.5 font-medium hover:bg-neutral-800 transition-colors disabled:opacity-50"
+                className="bg-orange-500 text-white px-4 py-2 rounded-xl font-semibold shadow-sm hover:bg-orange-600 active:scale-[0.98] transition-all disabled:opacity-50"
               >
                 {loading ? "Starting..." : "Start Session"}
               </button>
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="border border-black px-2 py-1 font-medium uppercase">
+              <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full font-semibold uppercase">
                 {diet}
               </span>
-              <span className="border border-neutral-400 px-2 py-1">
-                {city}
+              <span className="bg-stone-100 text-stone-700 px-2.5 py-1 rounded-full font-medium">
+                📍 {city}
               </span>
-              <span className="font-mono border border-neutral-400 px-2 py-1 text-neutral-700">
-                Bearer {token.slice(0, 10)}…
+              <span className="font-mono bg-stone-100 text-stone-500 px-2.5 py-1 rounded-full">
+                {token.slice(0, 10)}…
               </span>
               <button
                 onClick={resetSession}
-                className="border border-black px-3 py-1 font-medium hover:bg-black hover:text-white transition-colors"
+                className="border border-stone-200 text-stone-700 px-3 py-1 rounded-full font-medium hover:bg-stone-900 hover:text-white hover:border-stone-900 transition-colors"
               >
                 Reset
               </button>
@@ -202,23 +283,37 @@ export default function Home() {
 
         {/* Main 2-Column Workspace */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Left Panel: Streaming Chat */}
-          <section className="lg:col-span-7 bg-white border border-black flex flex-col h-[74vh]">
-            <div className="border-b border-black px-4 py-2.5 flex items-center justify-between">
-              <span className="font-semibold text-sm">Genie Chat</span>
-              <span className="text-[11px] font-mono text-neutral-600">
-                {token ? "● Connected to /api/chat" : "○ Waiting for session"}
+          {/* Left Panel: Chat */}
+          <section className="lg:col-span-7 bg-white border border-stone-200 rounded-2xl shadow-sm flex flex-col h-[74vh] overflow-hidden">
+            <div className="border-b border-stone-100 px-5 py-3 flex items-center justify-between bg-white">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-sm text-stone-900">
+                  Genie Chat
+                </span>
+              </div>
+              <span className="text-[11px] font-medium flex items-center gap-1.5 text-stone-500">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    token ? "bg-emerald-500 animate-pulse" : "bg-stone-300"
+                  }`}
+                />
+                {token ? "Connected" : "Waiting for session"}
               </span>
             </div>
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 text-sm bg-neutral-50/50">
+            <div className="flex-1 overflow-y-auto p-5 space-y-4 text-sm bg-stone-50/60">
               {!messages.length && !loading && (
-                <div className="h-full flex flex-col items-center justify-center text-center px-6 text-neutral-500 space-y-2">
-                  <p className="font-medium text-black">Start a session to begin</p>
-                  <p className="text-xs max-w-sm">
-                    Pick your dietary preference, city, and allergens in the top bar, then click{" "}
-                    <span className="font-semibold text-black">Start Session</span> to issue a scoped bearer token.
+                <div className="h-full flex flex-col items-center justify-center text-center px-6 space-y-3">
+                  <div className="w-14 h-14 rounded-2xl bg-orange-100 flex items-center justify-center text-2xl">
+                    🍜
+                  </div>
+                  <p className="font-semibold text-stone-800 text-base">
+                    Ready to order something great?
+                  </p>
+                  <p className="text-xs text-stone-500 max-w-sm leading-relaxed">
+                    Pick your dietary preference, city, and allergens in the top bar, then hit{" "}
+                    <span className="font-semibold text-orange-600">Start Session</span> to start chatting with Genie.
                   </p>
                 </div>
               )}
@@ -226,30 +321,50 @@ export default function Home() {
               {messages.map((m, i) => (
                 <div
                   key={i}
-                  className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
+                  className={`flex items-end gap-2.5 ${
+                    m.role === "user" ? "flex-row-reverse" : "flex-row"
+                  }`}
                 >
-                  <span className="text-[10px] font-mono uppercase text-neutral-500 mb-1">
-                    {m.role === "user" ? "You" : "Genie"}
-                  </span>
+                  {/* Avatar */}
                   <div
-                    className={`p-3 max-w-[85%] whitespace-pre-wrap leading-relaxed ${
+                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs shrink-0 shadow-sm ${
                       m.role === "user"
-                        ? "bg-black text-white"
-                        : "bg-white border border-black text-black"
+                        ? "bg-stone-900 text-white"
+                        : "bg-gradient-to-br from-orange-500 to-amber-500 text-white"
                     }`}
                   >
-                    {m.text}
+                    {m.role === "user" ? "U" : "G"}
+                  </div>
+
+                  {/* Bubble */}
+                  <div
+                    className={`px-4 py-3 max-w-[82%] shadow-sm ${
+                      m.role === "user"
+                        ? "bg-orange-500 text-white rounded-2xl rounded-br-sm"
+                        : "bg-white border border-stone-200 text-stone-800 rounded-2xl rounded-bl-sm"
+                    }`}
+                  >
+                    {m.role === "user" ? (
+                      <p className="leading-relaxed whitespace-pre-wrap">{m.text}</p>
+                    ) : (
+                      <FormattedMessage text={m.text} />
+                    )}
                   </div>
                 </div>
               ))}
 
               {loading && (
-                <div className="flex items-start flex-col">
-                  <span className="text-[10px] font-mono uppercase text-neutral-500 mb-1">
-                    Genie
-                  </span>
-                  <div className="bg-white border border-black px-3 py-2 text-xs font-mono text-neutral-600">
-                    Thinking &amp; running MCP tools…
+                <div className="flex items-end gap-2.5">
+                  <div className="w-7 h-7 rounded-full bg-gradient-to-br from-orange-500 to-amber-500 text-white flex items-center justify-center text-xs shrink-0 shadow-sm">
+                    G
+                  </div>
+                  <div className="bg-white border border-stone-200 px-4 py-3 rounded-2xl rounded-bl-sm shadow-sm flex items-center gap-2 text-xs text-stone-500">
+                    <span className="flex gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-bounce [animation-delay:-0.3s]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-bounce [animation-delay:-0.15s]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-bounce" />
+                    </span>
+                    <span>Checking menus &amp; MCP tools…</span>
                   </div>
                 </div>
               )}
@@ -257,36 +372,39 @@ export default function Home() {
             </div>
 
             {/* Quick Prompt Chips + Input */}
-            <div className="border-t border-black p-3 bg-white space-y-2.5">
+            <div className="border-t border-stone-100 p-3.5 bg-white space-y-2.5">
               {token && (
                 <div className="flex flex-wrap gap-1.5">
-                  {QUICK_PROMPTS.map((prompt) => (
+                  {QUICK_PROMPTS.map((chip) => (
                     <button
-                      key={prompt}
+                      key={chip.value}
                       type="button"
                       disabled={loading}
-                      onClick={() => void sendPrompt(prompt)}
-                      className="text-[11px] font-mono border border-neutral-400 px-2 py-1 hover:border-black hover:bg-black hover:text-white transition-colors disabled:opacity-40"
+                      onClick={() => void sendPrompt(chip.value)}
+                      className="text-xs font-medium bg-orange-50 text-orange-700 border border-orange-200 px-3 py-1.5 rounded-full hover:bg-orange-500 hover:text-white hover:border-orange-500 transition-all disabled:opacity-40 flex items-center gap-1"
                     >
-                      {prompt}
+                      <span>{chip.emoji}</span>
+                      <span>{chip.label}</span>
                     </button>
                   ))}
                 </div>
               )}
               <form onSubmit={handleSubmit} className="flex gap-2">
                 <input
-                  className="flex-1 border border-black px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                  className="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400 focus:bg-white transition-all"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder={
-                    token ? "Ask Genie to search restaurants, inspect menus, or preview an order…" : "Click Start Session first"
+                    token
+                      ? "Ask Genie for restaurants, veg dishes, or to place an order…"
+                      : "Click Start Session first"
                   }
                   disabled={!token || loading}
                 />
                 <button
                   type="submit"
                   disabled={!token || loading || !input.trim()}
-                  className="bg-black text-white px-5 py-2 text-sm font-medium hover:bg-neutral-800 transition-colors disabled:opacity-40"
+                  className="bg-orange-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow-sm hover:bg-orange-600 active:scale-[0.98] transition-all disabled:opacity-40"
                 >
                   Send
                 </button>
@@ -297,84 +415,104 @@ export default function Home() {
           {/* Right Panel: Live Cart & MCP Tool Inspector */}
           <section className="lg:col-span-5 flex flex-col gap-5 h-[74vh]">
             {/* Live Cart */}
-            <div className="bg-white border border-black flex flex-col">
-              <div className="border-b border-black px-4 py-2.5 font-semibold text-sm flex items-center justify-between">
-                <span>Live Cart</span>
-                <span className="font-mono">₹{cartTotal}</span>
+            <div className="bg-white border border-stone-200 rounded-2xl shadow-sm overflow-hidden flex flex-col">
+              <div className="border-b border-stone-100 px-5 py-3 font-semibold text-sm flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <span>🛒</span>
+                  <span>Live Cart</span>
+                </span>
+                <span className="font-mono text-xs font-bold bg-orange-100 text-orange-700 px-2.5 py-1 rounded-full">
+                  ₹{cartTotal}
+                </span>
               </div>
 
               {requiresHighValueConfirm && (
-                <div className="border-b border-black bg-black text-white px-4 py-2 text-xs font-mono">
-                  GUARDRAIL: Order exceeds ₹2,000 — explicit confirmation required before placement.
+                <div className="bg-amber-50 border-b border-amber-200 text-amber-800 px-4 py-2 text-xs font-medium flex items-center gap-2">
+                  <span>⚠️</span>
+                  <span>
+                    Order exceeds ₹2,000 — explicit confirmation required before placing.
+                  </span>
                 </div>
               )}
 
-              <div className="p-4 text-sm space-y-2 max-h-48 overflow-y-auto">
+              <div className="p-4 text-sm space-y-2.5 max-h-48 overflow-y-auto">
                 {cart.items?.length ? (
                   cart.items.map((item) => (
                     <div
                       key={item.dishId}
-                      className="flex items-center justify-between border-b border-neutral-200 pb-1.5 last:border-b-0 last:pb-0"
+                      className="flex items-center justify-between border-b border-stone-100 pb-2 last:border-b-0 last:pb-0"
                     >
                       <div>
-                        <p className="font-medium leading-tight">{item.name}</p>
-                        <p className="text-[11px] font-mono text-neutral-500">
+                        <p className="font-medium text-stone-900 leading-tight">
+                          {item.name}
+                        </p>
+                        <p className="text-[11px] font-mono text-stone-400">
                           {item.dishId} • ₹{item.price} × {item.quantity}
                         </p>
                       </div>
-                      <span className="font-mono text-sm">₹{item.lineTotal}</span>
+                      <span className="font-mono font-semibold text-stone-800 text-sm">
+                        ₹{item.lineTotal}
+                      </span>
                     </div>
                   ))
                 ) : (
-                  <p className="text-xs text-neutral-500">
-                    Your cart is empty. Ask Genie to add a dish to inspect it here.
+                  <p className="text-xs text-stone-400 text-center py-3">
+                    Your cart is empty. Ask Genie to add a dish to see it here!
                   </p>
                 )}
               </div>
             </div>
 
             {/* MCP Tool Calls & Guardrail Log */}
-            <div className="bg-white border border-black flex flex-col flex-1 min-h-0">
-              <div className="border-b border-black px-4 py-2.5 font-semibold text-sm flex items-center justify-between">
-                <span>MCP Tool Calls</span>
-                <span className="text-[11px] font-mono text-neutral-600">
+            <div className="bg-white border border-stone-200 rounded-2xl shadow-sm flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="border-b border-stone-100 px-5 py-3 font-semibold text-sm flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <span>⚡</span>
+                  <span>MCP Tool Calls</span>
+                </span>
+                <span className="text-[11px] font-medium bg-stone-100 text-stone-600 px-2 py-0.5 rounded-full">
                   {toolCalls.length} recorded
                 </span>
               </div>
-              <div className="p-3 space-y-2 overflow-y-auto flex-1">
+              <div className="p-3.5 space-y-2 overflow-y-auto flex-1 bg-stone-50/40">
                 {toolCalls.length ? (
                   toolCalls.map((tc, i) => {
                     const blocked = isBlockedResult(tc.result);
                     const isOpen = expandedTool === i;
                     return (
-                      <div key={i} className="border border-black text-xs font-mono">
+                      <div
+                        key={i}
+                        className="bg-white border border-stone-200 rounded-xl overflow-hidden text-xs font-mono shadow-xs"
+                      >
                         <button
                           type="button"
                           onClick={() => setExpandedTool(isOpen ? null : i)}
-                          className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-neutral-100 transition-colors"
+                          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-stone-50 transition-colors"
                         >
-                          <span className="font-bold truncate">
+                          <span className="font-semibold text-stone-800 truncate">
                             {tc.tool}
                           </span>
                           <div className="flex items-center gap-2 shrink-0">
                             <span
-                              className={`text-[10px] px-1.5 py-0.5 uppercase font-bold ${
+                              className={`text-[10px] px-2 py-0.5 rounded-full uppercase font-bold ${
                                 blocked
-                                  ? "bg-black text-white"
-                                  : "border border-black text-black"
+                                  ? "bg-rose-100 text-rose-700"
+                                  : "bg-emerald-100 text-emerald-700"
                               }`}
                             >
                               {blocked ? "Guardrail" : "OK"}
                             </span>
-                            <span className="text-neutral-500">{isOpen ? "−" : "+"}</span>
+                            <span className="text-stone-400">
+                              {isOpen ? "−" : "+"}
+                            </span>
                           </div>
                         </button>
                         {isOpen && (
-                          <div className="border-t border-black p-2.5 bg-neutral-50 space-y-1.5">
-                            <div className="text-[10px] text-neutral-500 break-all">
+                          <div className="border-t border-stone-100 p-3 bg-stone-50 space-y-2">
+                            <div className="text-[10px] text-stone-500 break-all">
                               args: {JSON.stringify(tc.args)}
                             </div>
-                            <pre className="overflow-x-auto max-h-40 text-[11px] leading-snug bg-white border border-neutral-300 p-2">
+                            <pre className="overflow-x-auto max-h-40 text-[11px] leading-snug bg-stone-900 text-stone-100 rounded-lg p-2.5">
                               {JSON.stringify(tc.result, null, 2)}
                             </pre>
                           </div>
@@ -383,7 +521,7 @@ export default function Home() {
                     );
                   })
                 ) : (
-                  <p className="text-xs text-neutral-500 p-1">
+                  <p className="text-xs text-stone-400 text-center py-6">
                     No tool calls yet. Once you chat with Genie, every MCP call and guardrail decision will appear here.
                   </p>
                 )}
