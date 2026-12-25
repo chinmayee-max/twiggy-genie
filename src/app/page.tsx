@@ -455,7 +455,7 @@ export default function Home() {
               Top restaurants in {city}
             </h2>
             <span className="text-xs text-stone-500">
-              Click any card to ask Genie
+              Click any card to add or order with Genie
             </span>
           </div>
 
@@ -489,10 +489,10 @@ export default function Home() {
                   <p className="text-xs text-stone-400 truncate">
                     {spot.cuisines}
                   </p>
-                  <div className="pt-1 flex items-center justify-between text-[11px] font-medium text-stone-500">
-                    <span>⏱ {spot.time}</span>
-                    <span className="text-orange-400 font-semibold group-hover:underline">
-                      Ask Genie →
+                  <div className="pt-2 flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-stone-500 font-medium">⏱ {spot.time}</span>
+                    <span className="bg-orange-500/15 text-orange-400 border border-orange-500/30 px-2.5 py-1 rounded-lg font-bold group-hover:bg-orange-500 group-hover:text-white transition-colors">
+                      + Add / Order
                     </span>
                   </div>
                 </div>
@@ -751,10 +751,31 @@ export default function Home() {
                   ))
                 ) : (
                   <p className="text-xs text-stone-500 text-center py-10">
-                    Your cart is empty. Ask Genie to add a dish!
+                    Your cart is empty. Use the buttons below or ask Genie to add a dish!
                   </p>
                 )}
               </div>
+
+              {/* Quick Add to Cart via Genie */}
+              <div className="px-4 py-2.5 bg-stone-900/80 border-t border-stone-800 flex gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void sendPrompt("add a popular veg dish to my cart")}
+                  className="flex-1 bg-stone-800 hover:bg-stone-700 border border-stone-700 text-orange-300 py-1.5 rounded-lg text-[11px] font-semibold transition-colors disabled:opacity-40"
+                >
+                  + Add Popular Veg Dish
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void sendPrompt("show dishes I can add to cart")}
+                  className="flex-1 bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 py-1.5 rounded-lg text-[11px] font-semibold transition-colors disabled:opacity-40"
+                >
+                  Browse Menu
+                </button>
+              </div>
+
               <div className="border-t border-stone-800 bg-stone-900 p-4 space-y-3 shrink-0">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-stone-400">
