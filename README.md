@@ -3,9 +3,9 @@
 AI food-ordering commerce agent built with **Next.js App Router**, **Prisma + SQLite**, the **Gemini API**, and a remote **Model Context Protocol (MCP)** server.
 
 ## Live Demo
-* **App URL:** https://twiggy-genie-x8a1.onrender.com
-* **MCP Endpoint:** `https://twiggy-genie-x8a1.onrender.com/mcp`
-* **Test Token Endpoint:** `POST https://twiggy-genie-x8a1.onrender.com/api/eval/token`
+* **App URL:** https://twiggy-genie-x8ai.onrender.com
+* **MCP Endpoint:** `https://twiggy-genie-x8ai.onrender.com/mcp`
+* **Test Token Endpoint:** `POST https://twiggy-genie-x8ai.onrender.com/api/eval/token`
 
 > **Note:** Hosted on Render's free tier, which spins down after 15 minutes of inactivity. The first request after sleep may take ~50 seconds to wake up and re-seed SQLite automatically.
 
