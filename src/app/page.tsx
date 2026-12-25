@@ -122,7 +122,7 @@ function renderFormattedInline(text: string) {
   return parts.map((part, i) => {
     if (part.startsWith("**") && part.endsWith("**")) {
       return (
-        <strong key={i} className="font-semibold text-stone-900">
+        <strong key={i} className="font-semibold">
           {part.slice(2, -2)}
         </strong>
       );
@@ -141,10 +141,7 @@ function FormattedMessage({ text }: { text: string }) {
 
         if (trimmed.startsWith("###")) {
           return (
-            <h4
-              key={i}
-              className="text-xs font-bold text-stone-900 pt-2 first:pt-0"
-            >
+            <h4 key={i} className="text-xs font-bold pt-2 first:pt-0">
               {renderFormattedInline(trimmed.replace(/^###\s*/, ""))}
             </h4>
           );
@@ -166,7 +163,7 @@ function FormattedMessage({ text }: { text: string }) {
           if (match) {
             return (
               <div key={i} className="flex items-start gap-2 pl-0.5">
-                <span className="text-orange-600 font-semibold text-xs mt-0.5 min-w-[1.2rem]">
+                <span className="text-orange-500 font-semibold text-xs mt-0.5 min-w-[1.2rem]">
                   {match[1]}
                 </span>
                 <p className="leading-relaxed">
@@ -200,7 +197,7 @@ export default function Home() {
   const [expandedTool, setExpandedTool] = useState<number | null>(0);
 
   // Floating Genie popup state
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"chat" | "cart" | "tools">("chat");
 
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -211,19 +208,35 @@ export default function Home() {
     }
   }, [messages, loading, isOpen, activeTab]);
 
-  async function startSession() {
+  // Auto-start session whenever the Genie popup opens without a token
+  useEffect(() => {
+    if (isOpen && !token && !loading) {
+      void startSession();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  async function startSession(overrides?: {
+    city?: string;
+    diet?: "veg" | "jain" | "eggetarian" | "nonveg";
+    allergens?: string;
+  }) {
+    const activeCity = overrides?.city ?? city;
+    const activeDiet = overrides?.diet ?? diet;
+    const activeAllergens = overrides?.allergens ?? allergens;
+
     setLoading(true);
     try {
       const res = await fetch("/api/eval/token", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          diet,
-          allergens: allergens
+          diet: activeDiet,
+          allergens: activeAllergens
             .split(",")
             .map((s) => s.trim())
             .filter(Boolean),
-          city,
+          city: activeCity,
           budget: 1000,
         }),
       });
@@ -235,39 +248,39 @@ export default function Home() {
         setMessages([
           {
             role: "assistant",
-            text: `Hey! I'm **Twiggy Genie** 🍽️\nYour session is active for **${city}** (**${diet}**${
-              allergens.trim() ? `, avoiding: **${allergens.trim()}**` : ""
+            text: `Hey! I'm **Twiggy Genie** 🍽️\nReady to help you order in **${activeCity}** (**${activeDiet}**${
+              activeAllergens.trim()
+                ? `, avoiding: **${activeAllergens.trim()}**`
+                : ""
             }).\n\nTap a quick chip below or tell me what you're craving!`,
           },
         ]);
-        setIsOpen(true);
-        setActiveTab("chat");
+        return data.token as string;
       }
     } finally {
       setLoading(false);
     }
-  }
-
-  function resetSession() {
-    setToken("");
-    setMessages([]);
-    setToolCalls([]);
-    setCart({ items: [], totalAmount: 0 });
-    setInput("");
-    setActiveTab("chat");
+    return "";
   }
 
   async function sendPrompt(text: string) {
-    if (!text.trim() || !token || loading) return;
+    if (!text.trim() || loading) return;
     setIsOpen(true);
     setActiveTab("chat");
+
+    let activeToken = token;
+    if (!activeToken) {
+      activeToken = await startSession();
+      if (!activeToken) return;
+    }
+
     setMessages((prev) => [...prev, { role: "user", text }]);
     setLoading(true);
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, token }),
+        body: JSON.stringify({ message: text, token: activeToken }),
       });
       const data = await res.json();
       setMessages((prev) => [
@@ -295,7 +308,7 @@ export default function Home() {
   function handleSpotClick(prompt: string) {
     setIsOpen(true);
     setActiveTab("chat");
-    if (token && !loading) {
+    if (!loading) {
       void sendPrompt(prompt);
     }
   }
@@ -305,123 +318,85 @@ export default function Home() {
   const requiresHighValueConfirm = cartTotal > 2000;
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 font-sans relative pb-28">
-      {/* Sticky Twiggy App Top Navbar */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 md:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          {/* Brand + City */}
+    <div className="min-h-screen bg-stone-950 text-stone-100 font-sans relative pb-28">
+      {/* Clean Twiggy Top Navbar (Brand + Default Location + Cart only) */}
+      <header className="sticky top-0 z-30 bg-stone-900/95 backdrop-blur border-b border-stone-800 shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 md:px-6 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center text-white text-xl shadow-sm">
               🍽️
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-lg font-extrabold tracking-tight text-stone-900">
-                  twiggy
-                </span>
-                <span className="text-[10px] font-bold uppercase tracking-wider bg-orange-100 text-orange-700 px-2 py-0.5 rounded-full">
-                  Genie MCP
-                </span>
-              </div>
-              <p className="text-[11px] text-stone-500 leading-none">
-                Delivering in <span className="font-semibold text-stone-700">{city}</span>
-              </p>
+            <div className="flex items-center gap-2.5">
+              <span className="text-xl font-extrabold tracking-tight text-white">
+                twiggy
+              </span>
+              <span className="text-[10px] font-bold uppercase tracking-wider bg-orange-500/20 text-orange-400 border border-orange-500/30 px-2 py-0.5 rounded-full">
+                Genie MCP
+              </span>
             </div>
           </div>
 
-          {/* Session / Profile Controls */}
-          {!token ? (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <select
-                className="border border-stone-200 bg-stone-50 rounded-xl px-3 py-2 font-medium text-stone-700 focus:outline-none focus:ring-2 focus:ring-orange-400"
-                value={diet}
-                onChange={(e) => setDiet(e.target.value as typeof diet)}
-                aria-label="Dietary preference"
-              >
-                <option value="veg">🥬 Veg</option>
-                <option value="jain">🌱 Jain</option>
-                <option value="eggetarian">🥚 Eggetarian</option>
-                <option value="nonveg">🍗 Non-veg</option>
-              </select>
-              <select
-                className="border border-stone-200 bg-stone-50 rounded-xl px-3 py-2 font-medium text-stone-700 focus:outline-none focus:ring-2 focus:ring-orange-400"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                aria-label="City"
-              >
-                {CITIES.map((c) => (
-                  <option key={c} value={c}>
-                    📍 {c}
-                  </option>
-                ))}
-              </select>
-              <input
-                className="border border-stone-200 bg-stone-50 rounded-xl px-3 py-2 w-36 focus:outline-none focus:ring-2 focus:ring-orange-400"
-                value={allergens}
-                onChange={(e) => setAllergens(e.target.value)}
-                placeholder="Allergens (comma-sep)"
-              />
-              <button
-                onClick={startSession}
-                disabled={loading}
-                className="bg-orange-500 text-white px-4 py-2 rounded-xl font-semibold shadow-sm hover:bg-orange-600 active:scale-[0.98] transition-all disabled:opacity-50"
-              >
-                {loading ? "Starting..." : "Start Session"}
-              </button>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full font-semibold uppercase">
-                {diet}
+          <div className="flex items-center gap-3">
+            <select
+              className="border border-stone-700 bg-stone-800 rounded-xl px-3 py-2 text-xs font-semibold text-stone-100 focus:outline-none focus:ring-2 focus:ring-orange-500"
+              value={city}
+              onChange={(e) => {
+                const newCity = e.target.value;
+                setCity(newCity);
+                if (token) {
+                  void startSession({ city: newCity });
+                }
+              }}
+              aria-label="Delivery city"
+            >
+              {CITIES.map((c) => (
+                <option key={c} value={c}>
+                  📍 {c}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(true);
+                setActiveTab("cart");
+              }}
+              className="bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-100 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5"
+            >
+              <span>🛒</span>
+              <span>
+                {cartCount} • ₹{cartTotal}
               </span>
-              <span className="bg-stone-100 text-stone-700 px-2.5 py-1 rounded-full font-medium">
-                📍 {city}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsOpen(true);
-                  setActiveTab("cart");
-                }}
-                className="bg-orange-50 text-orange-700 border border-orange-200 px-3 py-1 rounded-full font-semibold hover:bg-orange-100 transition-colors"
-              >
-                🛒 {cartCount} • ₹{cartTotal}
-              </button>
-              <button
-                onClick={resetSession}
-                className="border border-stone-200 text-stone-700 px-3 py-1 rounded-full font-medium hover:bg-stone-900 hover:text-white hover:border-stone-900 transition-colors"
-              >
-                Reset
-              </button>
-            </div>
-          )}
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Twiggy Food App Background Feed */}
       <main className="max-w-7xl mx-auto px-4 md:px-6 pt-6 space-y-8">
         {/* Hero Banner */}
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-orange-500 via-orange-500 to-amber-500 text-white p-6 md:p-10 shadow-md">
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-stone-900 via-stone-900 to-stone-800 border border-stone-800 p-6 md:p-10 shadow-lg">
           <div className="relative z-10 max-w-2xl space-y-3">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider bg-white/20 backdrop-blur px-3 py-1 rounded-full">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider bg-orange-500/15 text-orange-400 border border-orange-500/30 px-3 py-1 rounded-full">
               ✨ AI-Powered Ordering • MCP 8 Tools
             </span>
-            <h1 className="text-2xl md:text-4xl font-extrabold tracking-tight leading-tight">
+            <h1 className="text-2xl md:text-4xl font-extrabold tracking-tight leading-tight text-white">
               Craving something delicious in {city}?
             </h1>
-            <p className="text-sm md:text-base text-orange-50 max-w-xl">
-              Ask <span className="font-bold text-white">Twiggy Genie</span> in the bottom-right corner to discover menus, build your cart, and enforce your dietary &amp; spending guardrails automatically.
+            <p className="text-sm md:text-base text-stone-400 max-w-xl">
+              Open <span className="font-semibold text-white">Twiggy Genie</span> in the bottom-right corner to discover menus, build your cart, and enforce dietary &amp; spending guardrails automatically.
             </p>
-            <div className="pt-1 flex flex-wrap gap-2">
+            <div className="pt-2 flex flex-wrap gap-2.5">
               <button
                 type="button"
                 onClick={() => {
                   setIsOpen(true);
                   setActiveTab("chat");
                 }}
-                className="bg-white text-orange-600 font-bold text-sm px-5 py-2.5 rounded-xl shadow-sm hover:bg-orange-50 transition-colors"
+                className="bg-orange-500 hover:bg-orange-600 text-white font-bold text-sm px-5 py-2.5 rounded-xl shadow-sm transition-colors"
               >
-                Open Genie Assistant →
+                Ask Genie →
               </button>
               <button
                 type="button"
@@ -429,20 +404,20 @@ export default function Home() {
                   setIsOpen(true);
                   setActiveTab("tools");
                 }}
-                className="bg-white/15 border border-white/30 text-white font-semibold text-sm px-4 py-2.5 rounded-xl hover:bg-white/25 transition-colors"
+                className="bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 font-semibold text-sm px-4 py-2.5 rounded-xl transition-colors"
               >
                 ⚡ Inspect MCP Tools ({toolCalls.length})
               </button>
             </div>
           </div>
-          <div className="hidden md:flex absolute right-10 top-1/2 -translate-y-1/2 text-[110px] opacity-25 select-none pointer-events-none">
+          <div className="hidden md:flex absolute right-12 top-1/2 -translate-y-1/2 text-[110px] opacity-20 select-none pointer-events-none">
             🍜
           </div>
         </section>
 
         {/* Categories Row */}
         <section className="space-y-3">
-          <h2 className="text-base font-bold text-stone-800">
+          <h2 className="text-base font-bold text-white">
             What&apos;s on your mind?
           </h2>
           <div className="flex gap-3 overflow-x-auto pb-2">
@@ -451,10 +426,10 @@ export default function Home() {
                 key={cat.label}
                 type="button"
                 onClick={() => handleSpotClick(`show me ${cat.label} dishes`)}
-                className="shrink-0 bg-white border border-stone-200 rounded-2xl px-4 py-3 flex items-center gap-2.5 shadow-xs hover:border-orange-300 hover:shadow-sm transition-all"
+                className="shrink-0 bg-stone-900 border border-stone-800 rounded-2xl px-4 py-3 flex items-center gap-2.5 hover:border-orange-500/60 hover:bg-stone-800 transition-all"
               >
                 <span className="text-xl">{cat.emoji}</span>
-                <span className="text-xs font-semibold text-stone-700">
+                <span className="text-xs font-semibold text-stone-200">
                   {cat.label}
                 </span>
               </button>
@@ -465,7 +440,7 @@ export default function Home() {
         {/* Restaurant Cards Grid */}
         <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base md:text-lg font-bold text-stone-900">
+            <h2 className="text-base md:text-lg font-bold text-white">
               Top restaurants in {city}
             </h2>
             <span className="text-xs text-stone-500">
@@ -479,12 +454,12 @@ export default function Home() {
                 key={spot.name}
                 type="button"
                 onClick={() => handleSpotClick(spot.prompt)}
-                className="group text-left bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs hover:shadow-md hover:border-orange-300 transition-all"
+                className="group text-left bg-stone-900 border border-stone-800 rounded-2xl overflow-hidden hover:border-orange-500/60 transition-all"
               >
                 <div
                   className={`h-36 bg-gradient-to-br ${spot.gradient} p-4 flex flex-col justify-between relative overflow-hidden`}
                 >
-                  <span className="self-start text-[10px] font-extrabold uppercase tracking-wider bg-black/50 text-white backdrop-blur px-2.5 py-1 rounded-lg">
+                  <span className="self-start text-[10px] font-extrabold uppercase tracking-wider bg-black/55 text-white backdrop-blur px-2.5 py-1 rounded-lg">
                     {spot.offer}
                   </span>
                   <span className="text-5xl self-end group-hover:scale-110 transition-transform">
@@ -493,19 +468,19 @@ export default function Home() {
                 </div>
                 <div className="p-4 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-bold text-stone-900 text-sm truncate">
+                    <h3 className="font-bold text-white text-sm truncate">
                       {spot.name}
                     </h3>
                     <span className="shrink-0 text-[11px] font-bold bg-emerald-600 text-white px-2 py-0.5 rounded-md">
                       ★ {spot.rating}
                     </span>
                   </div>
-                  <p className="text-xs text-stone-500 truncate">
+                  <p className="text-xs text-stone-400 truncate">
                     {spot.cuisines}
                   </p>
-                  <div className="pt-1 flex items-center justify-between text-[11px] font-medium text-stone-400">
+                  <div className="pt-1 flex items-center justify-between text-[11px] font-medium text-stone-500">
                     <span>⏱ {spot.time}</span>
-                    <span className="text-orange-600 font-semibold group-hover:underline">
+                    <span className="text-orange-400 font-semibold group-hover:underline">
                       Ask Genie →
                     </span>
                   </div>
@@ -518,7 +493,7 @@ export default function Home() {
 
       {/* Floating Twiggy Genie Popup Window */}
       {isOpen && (
-        <aside className="fixed bottom-20 right-4 md:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[410px] h-[600px] max-h-[calc(100vh-7rem)] bg-white border border-stone-200 rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+        <aside className="fixed bottom-20 right-4 md:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[410px] h-[600px] max-h-[calc(100vh-7rem)] bg-stone-900 border border-stone-700 rounded-3xl shadow-2xl flex flex-col overflow-hidden">
           {/* Popup Header */}
           <div className="bg-gradient-to-r from-orange-500 to-amber-500 text-white px-4 py-3 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2.5">
@@ -530,10 +505,10 @@ export default function Home() {
                 <p className="text-[11px] text-orange-100 flex items-center gap-1.5">
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      token ? "bg-emerald-300" : "bg-white/60"
+                      token ? "bg-emerald-300" : "bg-white/70 animate-pulse"
                     }`}
                   />
-                  {token ? `${city} • ${diet}` : "Start a session above"}
+                  {token ? `${city} • ${diet}` : `Connecting to ${city}…`}
                 </p>
               </div>
             </div>
@@ -548,14 +523,14 @@ export default function Home() {
           </div>
 
           {/* Popup Tabs */}
-          <div className="grid grid-cols-3 border-b border-stone-200 bg-stone-50 text-xs font-semibold shrink-0">
+          <div className="grid grid-cols-3 border-b border-stone-800 bg-stone-950/60 text-xs font-semibold shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab("chat")}
               className={`py-2.5 transition-colors border-b-2 ${
                 activeTab === "chat"
-                  ? "border-orange-500 text-orange-600 bg-white"
-                  : "border-transparent text-stone-500 hover:text-stone-800"
+                  ? "border-orange-500 text-orange-400 bg-stone-900"
+                  : "border-transparent text-stone-400 hover:text-stone-200"
               }`}
             >
               💬 Chat
@@ -565,8 +540,8 @@ export default function Home() {
               onClick={() => setActiveTab("cart")}
               className={`py-2.5 transition-colors border-b-2 ${
                 activeTab === "cart"
-                  ? "border-orange-500 text-orange-600 bg-white"
-                  : "border-transparent text-stone-500 hover:text-stone-800"
+                  ? "border-orange-500 text-orange-400 bg-stone-900"
+                  : "border-transparent text-stone-400 hover:text-stone-200"
               }`}
             >
               🛒 Cart ({cartCount})
@@ -576,8 +551,8 @@ export default function Home() {
               onClick={() => setActiveTab("tools")}
               className={`py-2.5 transition-colors border-b-2 ${
                 activeTab === "tools"
-                  ? "border-orange-500 text-orange-600 bg-white"
-                  : "border-transparent text-stone-500 hover:text-stone-800"
+                  ? "border-orange-500 text-orange-400 bg-stone-900"
+                  : "border-transparent text-stone-400 hover:text-stone-200"
               }`}
             >
               ⚡ Tools ({toolCalls.length})
@@ -587,25 +562,52 @@ export default function Home() {
           {/* Tab Body: CHAT */}
           {activeTab === "chat" && (
             <>
-              <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs bg-stone-50/60">
-                {!messages.length && !loading && (
-                  <div className="h-full flex flex-col items-center justify-center text-center px-4 space-y-2.5">
-                    <div className="w-12 h-12 rounded-2xl bg-orange-100 flex items-center justify-center text-2xl">
-                      🍜
-                    </div>
-                    <p className="font-bold text-stone-800 text-sm">
-                      Hi! I&apos;m your AI food buddy.
-                    </p>
-                    <p className="text-[11px] text-stone-500 leading-relaxed">
-                      Pick your diet, city, and allergens in the top bar and click{" "}
-                      <span className="font-semibold text-orange-600">
-                        Start Session
-                      </span>{" "}
-                      to unlock chat.
-                    </p>
-                  </div>
-                )}
+              {/* Compact inline city, diet & allergen bar inside chat */}
+              <div className="px-3 py-2 bg-stone-950/80 border-b border-stone-800 flex items-center gap-1.5 text-[11px] shrink-0">
+                <select
+                  className="border border-stone-700 bg-stone-800 rounded-lg px-2 py-1 text-stone-100 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                  value={city}
+                  onChange={(e) => {
+                    const nextCity = e.target.value;
+                    setCity(nextCity);
+                    void startSession({ city: nextCity });
+                  }}
+                  aria-label="City"
+                >
+                  {CITIES.map((c) => (
+                    <option key={c} value={c}>
+                      📍 {c}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="border border-stone-700 bg-stone-800 rounded-lg px-2 py-1 text-stone-100 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                  value={diet}
+                  onChange={(e) => {
+                    const nextDiet = e.target.value as typeof diet;
+                    setDiet(nextDiet);
+                    void startSession({ diet: nextDiet });
+                  }}
+                  aria-label="Diet preference"
+                >
+                  <option value="veg">🥬 Veg</option>
+                  <option value="jain">🌱 Jain</option>
+                  <option value="eggetarian">🥚 Egg</option>
+                  <option value="nonveg">🍗 Non-veg</option>
+                </select>
+                <input
+                  className="flex-1 min-w-0 border border-stone-700 bg-stone-800 rounded-lg px-2 py-1 text-stone-100 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                  value={allergens}
+                  onChange={(e) => setAllergens(e.target.value)}
+                  onBlur={() => {
+                    if (token) void startSession({ allergens });
+                  }}
+                  placeholder="Avoid (peanuts)"
+                  aria-label="Allergens to avoid"
+                />
+              </div>
 
+              <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs bg-stone-950/40">
                 {messages.map((m, i) => (
                   <div
                     key={i}
@@ -614,19 +616,19 @@ export default function Home() {
                     }`}
                   >
                     <div
-                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] shrink-0 shadow-xs ${
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] shrink-0 ${
                         m.role === "user"
-                          ? "bg-stone-900 text-white"
+                          ? "bg-stone-700 text-white"
                           : "bg-gradient-to-br from-orange-500 to-amber-500 text-white"
                       }`}
                     >
                       {m.role === "user" ? "U" : "G"}
                     </div>
                     <div
-                      className={`px-3.5 py-2.5 max-w-[82%] shadow-xs ${
+                      className={`px-3.5 py-2.5 max-w-[82%] ${
                         m.role === "user"
                           ? "bg-orange-500 text-white rounded-2xl rounded-br-sm"
-                          : "bg-white border border-stone-200 text-stone-800 rounded-2xl rounded-bl-sm"
+                          : "bg-stone-800 border border-stone-700 text-stone-100 rounded-2xl rounded-bl-sm"
                       }`}
                     >
                       {m.role === "user" ? (
@@ -645,51 +647,47 @@ export default function Home() {
                     <div className="w-6 h-6 rounded-full bg-gradient-to-br from-orange-500 to-amber-500 text-white flex items-center justify-center text-[10px] shrink-0">
                       G
                     </div>
-                    <div className="bg-white border border-stone-200 px-3.5 py-2.5 rounded-2xl rounded-bl-sm flex items-center gap-2 text-[11px] text-stone-500">
+                    <div className="bg-stone-800 border border-stone-700 px-3.5 py-2.5 rounded-2xl rounded-bl-sm flex items-center gap-2 text-[11px] text-stone-300">
                       <span className="flex gap-1">
                         <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-bounce [animation-delay:-0.3s]" />
                         <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-bounce [animation-delay:-0.15s]" />
                         <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-bounce" />
                       </span>
-                      <span>Checking menus &amp; MCP…</span>
+                      <span>{token ? "Checking menus & MCP…" : "Starting Genie…"}</span>
                     </div>
                   </div>
                 )}
                 <div ref={chatEndRef} />
               </div>
 
-              {/* Quick Chips + Input */}
-              <div className="border-t border-stone-100 p-3 bg-white space-y-2 shrink-0">
-                {token && (
-                  <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-                    {QUICK_PROMPTS.map((chip) => (
-                      <button
-                        key={chip.value}
-                        type="button"
-                        disabled={loading}
-                        onClick={() => void sendPrompt(chip.value)}
-                        className="shrink-0 text-[11px] font-medium bg-orange-50 text-orange-700 border border-orange-200 px-2.5 py-1 rounded-full hover:bg-orange-500 hover:text-white hover:border-orange-500 transition-all disabled:opacity-40 flex items-center gap-1"
-                      >
-                        <span>{chip.emoji}</span>
-                        <span>{chip.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+              {/* Quick Chips + Input (always ready) */}
+              <div className="border-t border-stone-800 p-3 bg-stone-900 space-y-2 shrink-0">
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+                  {QUICK_PROMPTS.map((chip) => (
+                    <button
+                      key={chip.value}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void sendPrompt(chip.value)}
+                      className="shrink-0 text-[11px] font-medium bg-stone-800 text-orange-300 border border-stone-700 px-2.5 py-1 rounded-full hover:bg-orange-500 hover:text-white hover:border-orange-500 transition-all disabled:opacity-40 flex items-center gap-1"
+                    >
+                      <span>{chip.emoji}</span>
+                      <span>{chip.label}</span>
+                    </button>
+                  ))}
+                </div>
                 <form onSubmit={handleSubmit} className="flex gap-2">
                   <input
-                    className="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-orange-400 focus:bg-white transition-all"
+                    className="flex-1 bg-stone-800 border border-stone-700 text-stone-100 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-orange-500"
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
-                    placeholder={
-                      token ? "Ask Genie to order food…" : "Start session first"
-                    }
-                    disabled={!token || loading}
+                    placeholder="Ask Genie to order food…"
+                    disabled={loading}
                   />
                   <button
                     type="submit"
-                    disabled={!token || loading || !input.trim()}
-                    className="bg-orange-500 text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-xs hover:bg-orange-600 transition-all disabled:opacity-40"
+                    disabled={loading || !input.trim()}
+                    className="bg-orange-500 text-white px-4 py-2 rounded-xl text-xs font-semibold hover:bg-orange-600 transition-all disabled:opacity-40"
                   >
                     Send
                   </button>
@@ -700,9 +698,9 @@ export default function Home() {
 
           {/* Tab Body: CART */}
           {activeTab === "cart" && (
-            <div className="flex-1 flex flex-col overflow-hidden bg-stone-50/50">
+            <div className="flex-1 flex flex-col overflow-hidden bg-stone-950/40">
               {requiresHighValueConfirm && (
-                <div className="bg-amber-50 border-b border-amber-200 text-amber-800 px-4 py-2.5 text-xs font-medium flex items-center gap-2 shrink-0">
+                <div className="bg-amber-500/15 border-b border-amber-500/30 text-amber-300 px-4 py-2.5 text-xs font-medium flex items-center gap-2 shrink-0">
                   <span>⚠️</span>
                   <span>
                     Order exceeds ₹2,000 — explicit confirmation required before placing.
@@ -714,32 +712,32 @@ export default function Home() {
                   cart.items.map((item) => (
                     <div
                       key={item.dishId}
-                      className="bg-white border border-stone-200 rounded-xl p-3 flex items-center justify-between shadow-xs"
+                      className="bg-stone-800 border border-stone-700 rounded-xl p-3 flex items-center justify-between"
                     >
                       <div>
-                        <p className="font-semibold text-stone-900 text-xs leading-tight">
+                        <p className="font-semibold text-white text-xs leading-tight">
                           {item.name}
                         </p>
                         <p className="text-[10px] font-mono text-stone-400 mt-0.5">
                           {item.dishId} • ₹{item.price} × {item.quantity}
                         </p>
                       </div>
-                      <span className="font-mono font-bold text-stone-800 text-xs">
+                      <span className="font-mono font-bold text-stone-100 text-xs">
                         ₹{item.lineTotal}
                       </span>
                     </div>
                   ))
                 ) : (
-                  <p className="text-xs text-stone-400 text-center py-10">
+                  <p className="text-xs text-stone-500 text-center py-10">
                     Your cart is empty. Ask Genie to add a dish!
                   </p>
                 )}
               </div>
-              <div className="border-t border-stone-200 bg-white p-4 flex items-center justify-between shrink-0">
-                <span className="text-xs font-semibold text-stone-500">
+              <div className="border-t border-stone-800 bg-stone-900 p-4 flex items-center justify-between shrink-0">
+                <span className="text-xs font-semibold text-stone-400">
                   Total Amount
                 </span>
-                <span className="font-mono text-base font-extrabold text-orange-600">
+                <span className="font-mono text-base font-extrabold text-orange-400">
                   ₹{cartTotal}
                 </span>
               </div>
@@ -748,7 +746,7 @@ export default function Home() {
 
           {/* Tab Body: MCP TOOL CALLS */}
           {activeTab === "tools" && (
-            <div className="flex-1 overflow-y-auto p-3.5 space-y-2 bg-stone-50/50">
+            <div className="flex-1 overflow-y-auto p-3.5 space-y-2 bg-stone-950/40">
               {toolCalls.length ? (
                 toolCalls.map((tc, i) => {
                   const blocked = isBlockedResult(tc.result);
@@ -756,22 +754,22 @@ export default function Home() {
                   return (
                     <div
                       key={i}
-                      className="bg-white border border-stone-200 rounded-xl overflow-hidden text-xs font-mono shadow-xs"
+                      className="bg-stone-800 border border-stone-700 rounded-xl overflow-hidden text-xs font-mono"
                     >
                       <button
                         type="button"
                         onClick={() => setExpandedTool(isOpenTool ? null : i)}
-                        className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-stone-50 transition-colors"
+                        className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-stone-700/60 transition-colors"
                       >
-                        <span className="font-semibold text-stone-800 truncate">
+                        <span className="font-semibold text-stone-100 truncate">
                           {tc.tool}
                         </span>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span
                             className={`text-[9px] px-2 py-0.5 rounded-full uppercase font-bold ${
                               blocked
-                                ? "bg-rose-100 text-rose-700"
-                                : "bg-emerald-100 text-emerald-700"
+                                ? "bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                                : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
                             }`}
                           >
                             {blocked ? "Guardrail" : "OK"}
@@ -782,11 +780,11 @@ export default function Home() {
                         </div>
                       </button>
                       {isOpenTool && (
-                        <div className="border-t border-stone-100 p-2.5 bg-stone-50 space-y-1.5">
-                          <div className="text-[10px] text-stone-500 break-all">
+                        <div className="border-t border-stone-700 p-2.5 bg-stone-900 space-y-1.5">
+                          <div className="text-[10px] text-stone-400 break-all">
                             args: {JSON.stringify(tc.args)}
                           </div>
-                          <pre className="overflow-x-auto max-h-40 text-[10px] leading-snug bg-stone-900 text-stone-100 rounded-lg p-2.5">
+                          <pre className="overflow-x-auto max-h-40 text-[10px] leading-snug bg-black text-stone-200 rounded-lg p-2.5">
                             {JSON.stringify(tc.result, null, 2)}
                           </pre>
                         </div>
@@ -795,7 +793,7 @@ export default function Home() {
                   );
                 })
               ) : (
-                <p className="text-xs text-stone-400 text-center py-10">
+                <p className="text-xs text-stone-500 text-center py-10">
                   No MCP tool calls yet. Every tool call and guardrail block will appear here.
                 </p>
               )}
@@ -813,7 +811,7 @@ export default function Home() {
         <span className="text-lg">{isOpen ? "✕" : "✨"}</span>
         <span>{isOpen ? "Close Genie" : "Ask Genie"}</span>
         {cartCount > 0 && (
-          <span className="ml-0.5 bg-white text-orange-600 text-xs font-extrabold px-2 py-0.5 rounded-full shadow-xs">
+          <span className="ml-0.5 bg-white text-orange-600 text-xs font-extrabold px-2 py-0.5 rounded-full">
             {cartCount}
           </span>
         )}
