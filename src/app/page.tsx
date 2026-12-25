@@ -245,6 +245,7 @@ export default function Home() {
         setToken(data.token);
         setToolCalls([]);
         setCart({ items: [], totalAmount: 0 });
+        setExpandedTool(null);
         setMessages([
           {
             role: "assistant",
@@ -261,6 +262,16 @@ export default function Home() {
       setLoading(false);
     }
     return "";
+  }
+
+  function handleNewChat() {
+    setMessages([]);
+    setToolCalls([]);
+    setCart({ items: [], totalAmount: 0 });
+    setInput("");
+    setExpandedTool(null);
+    setActiveTab("chat");
+    void startSession();
   }
 
   async function sendPrompt(text: string) {
@@ -288,7 +299,7 @@ export default function Home() {
         { role: "assistant", text: data.reply ?? data.error ?? "No response." },
       ]);
       if (data.toolCalls?.length) {
-        setToolCalls((prev) => [...data.toolCalls, ...prev]);
+        setToolCalls((prev) => [...data.toolCalls, ...prev].slice(0, 20));
         setExpandedTool(0);
       }
       if (data.cart) setCart(data.cart);
@@ -319,7 +330,7 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-stone-950 text-stone-100 font-sans relative pb-28">
-      {/* Clean Twiggy Top Navbar (Brand + Default Location + Cart only) */}
+      {/* Clean Twiggy Top Navbar (Brand + Location + Cart only) */}
       <header className="sticky top-0 z-30 bg-stone-900/95 backdrop-blur border-b border-stone-800 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 md:px-6 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -512,14 +523,25 @@ export default function Home() {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-sm font-bold transition-colors"
-              aria-label="Minimize Genie"
-            >
-              ✕
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleNewChat}
+                disabled={loading}
+                className="text-[11px] font-semibold bg-white/15 hover:bg-white/25 px-2.5 py-1 rounded-full transition-colors disabled:opacity-50"
+                title="Clear chat and start fresh"
+              >
+                New Chat
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-sm font-bold transition-colors"
+                aria-label="Minimize Genie"
+              >
+                ✕
+              </button>
+            </div>
           </div>
 
           {/* Popup Tabs */}
@@ -733,13 +755,42 @@ export default function Home() {
                   </p>
                 )}
               </div>
-              <div className="border-t border-stone-800 bg-stone-900 p-4 flex items-center justify-between shrink-0">
-                <span className="text-xs font-semibold text-stone-400">
-                  Total Amount
-                </span>
-                <span className="font-mono text-base font-extrabold text-orange-400">
-                  ₹{cartTotal}
-                </span>
+              <div className="border-t border-stone-800 bg-stone-900 p-4 space-y-3 shrink-0">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-stone-400">
+                    Total Amount
+                  </span>
+                  <span className="font-mono text-base font-extrabold text-orange-400">
+                    ₹{cartTotal}
+                  </span>
+                </div>
+
+                {cart.items?.length > 0 && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void sendPrompt("preview order")}
+                      className="bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-100 py-2 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40"
+                    >
+                      🧾 Preview Order
+                    </button>
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() =>
+                        void sendPrompt(
+                          requiresHighValueConfirm
+                            ? "confirm and place order"
+                            : "place order"
+                        )
+                      }
+                      className="bg-orange-500 hover:bg-orange-600 text-white py-2 rounded-xl text-xs font-bold shadow-sm transition-colors disabled:opacity-40"
+                    >
+                      {requiresHighValueConfirm ? "Confirm & Order" : "Place Order"}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}
