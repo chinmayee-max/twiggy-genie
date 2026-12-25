@@ -20,6 +20,15 @@ const QUICK_PROMPTS = [
   { label: "Test guardrail (D0002)", emoji: "🛡️", value: "add D0002" },
 ];
 
+const CITIES = [
+  "Bengaluru",
+  "Mumbai",
+  "Delhi",
+  "Hyderabad",
+  "Pune",
+  "Chennai",
+];
+
 function isBlockedResult(result: unknown): boolean {
   if (!result || typeof result !== "object") return false;
   const str = JSON.stringify(result).toLowerCase();
@@ -240,12 +249,18 @@ export default function Home() {
                 <option value="eggetarian">🥚 Eggetarian</option>
                 <option value="nonveg">🍗 Non-veg</option>
               </select>
-              <input
-                className="border border-stone-200 bg-stone-50 rounded-xl px-3 py-2 w-28 focus:outline-none focus:ring-2 focus:ring-orange-400"
+              <select
+                className="border border-stone-200 bg-stone-50 rounded-xl px-3 py-2 font-medium text-stone-700 focus:outline-none focus:ring-2 focus:ring-orange-400"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                placeholder="City"
-              />
+                aria-label="City"
+              >
+                {CITIES.map((c) => (
+                  <option key={c} value={c}>
+                    📍 {c}
+                  </option>
+                ))}
+              </select>
               <input
                 className="border border-stone-200 bg-stone-50 rounded-xl px-3 py-2 w-36 focus:outline-none focus:ring-2 focus:ring-orange-400"
                 value={allergens}
