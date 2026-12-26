@@ -46,10 +46,16 @@ export async function callWithFallback(
       model: "openai/gpt-oss-20b",
     },
     {
-      name: "nvidia-nim",
+      name: "nvidia-nim-bolt",
       url: "https://integrate.api.nvidia.com/v1/chat/completions",
       apiKey: process.env.NVIDIA_API_KEY,
-      model: "qwen/qwen3.5-397b-a17b",
+      model: "nvidia/nemotron-3.5-bolt-e4b",
+    },
+    {
+      name: "nvidia-nim-lightning",
+      url: "https://integrate.api.nvidia.com/v1/chat/completions",
+      apiKey: process.env.NVIDIA_API_KEY,
+      model: "nvidia/nemotron-3.5-lightning-30b-a3b",
     },
     {
       name: "openrouter-free",
