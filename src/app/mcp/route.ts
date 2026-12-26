@@ -99,7 +99,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "track_order",
-    description: "Track an order by orderId and optionally advance its simulated delivery status.",
+    description: "Track an order by orderId. Automatically advances its simulated delivery status over time, or manually when advanceStatus is true.",
     inputSchema: {
       type: "object",
       properties: {
@@ -440,12 +440,29 @@ async function runTool(
         return { error: `Order "${input.orderId}" not found.` };
       }
 
-      if (input.advanceStatus && order.status !== "CANCELLED") {
-        const idx = ORDER_FLOW.indexOf(order.status as OrderStatus);
-        if (idx >= 0 && idx < ORDER_FLOW.length - 1) {
+      if (order.status !== "CANCELLED" && order.status !== "DELIVERED") {
+        let nextStatus = order.status as OrderStatus;
+
+        if (input.advanceStatus) {
+          const idx = ORDER_FLOW.indexOf(order.status as OrderStatus);
+          if (idx >= 0 && idx < ORDER_FLOW.length - 1) {
+            nextStatus = ORDER_FLOW[idx + 1];
+          }
+        } else {
+          // Time-based simulator so status advances automatically during demos
+          const elapsedSec = Math.floor(
+            (Date.now() - new Date(order.createdAt).getTime()) / 1000
+          );
+          if (elapsedSec >= 120) nextStatus = "DELIVERED";
+          else if (elapsedSec >= 80) nextStatus = "OUT_FOR_DELIVERY";
+          else if (elapsedSec >= 45) nextStatus = "PREPARING";
+          else if (elapsedSec >= 15) nextStatus = "ACCEPTED";
+        }
+
+        if (nextStatus !== order.status) {
           order = await db.order.update({
             where: { id: order.id },
-            data: { status: ORDER_FLOW[idx + 1] },
+            data: { status: nextStatus },
             include: { items: true },
           });
         }
