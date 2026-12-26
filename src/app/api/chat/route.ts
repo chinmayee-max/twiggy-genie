@@ -61,18 +61,26 @@ async function listMcpTools(baseUrl: string, token: string) {
   }>;
 }
 
-const SYSTEM_INSTRUCTION = `You are Twiggy Genie, a helpful food-ordering assistant.
+function buildSystemInstruction(city?: string) {
+  const cityLine = city
+    ? `The user's active city is "${city}". Never ask the user for their city or location—always use "${city}" when calling search_restaurants.`
+    : `If the user's city is already known from the conversation or tool defaults, do not ask for it again.`;
+
+  return `You are Twiggy Genie, a helpful food-ordering assistant.
+${cityLine}
 Always use the provided MCP tools to search restaurants, inspect menus, manage the cart, preview orders, place orders, track orders, and cancel orders.
 Check each dish's dietary flags (like isVeg) in the menu results before suggesting or adding it for the user.
 Never bypass guardrails. If a tool returns guardrailBlocked: true or an error, explain it clearly to the user.
 If preview_order returns requiresExplicitReconfirm: true (order > ₹2,000), ask the user to explicitly confirm before calling place_order with confirmedAbove2000: true.
 Keep replies concise, clear, and include IDs when listing restaurants or dishes so the user can refer to them easily.`;
+}
 
 export async function POST(req: Request) {
   try {
-    const { message, token } = (await req.json()) as {
+    const { message, token, city } = (await req.json()) as {
       message?: string;
       token?: string;
+      city?: string;
     };
 
     if (!token) {
@@ -85,17 +93,19 @@ export async function POST(req: Request) {
     if (
       !process.env.GEMINI_API_KEY &&
       !process.env.GROQ_API_KEY &&
-      !process.env.OPENROUTER_API_KEY
+      !process.env.OPENROUTER_API_KEY &&
+      !process.env.NVIDIA_API_KEY
     ) {
       return NextResponse.json(
         {
           error:
-            "Missing LLM API keys in environment. Add GEMINI_API_KEY and/or GROQ_API_KEY.",
+            "Missing LLM API keys in environment. Add GEMINI_API_KEY, GROQ_API_KEY, and/or NVIDIA_API_KEY.",
         },
         { status: 500 }
       );
     }
 
+    const systemInstruction = buildSystemInstruction(city);
     const port = process.env.PORT || "3000";
     const baseUrl = `http://127.0.0.1:${port}`;
 
@@ -130,7 +140,7 @@ export async function POST(req: Request) {
             model: "gemini-3-flash-preview",
             contents,
             config: {
-              systemInstruction: SYSTEM_INSTRUCTION,
+              systemInstruction,
               tools: [{ functionDeclarations }],
             },
           });
@@ -172,7 +182,7 @@ export async function POST(req: Request) {
       }
     }
 
-    // --- FALLBACK: Groq / OpenRouter (OpenAI-compatible) ---
+    // --- FALLBACK: Groq / NVIDIA NIM / OpenRouter (OpenAI-compatible) ---
     if (geminiFailed) {
       // Reset any partial tool calls from a mid-loop Gemini 429
       toolCalls.length = 0;
@@ -187,7 +197,7 @@ export async function POST(req: Request) {
       }));
 
       const messages: OpenAIMessage[] = [
-        { role: "system", content: SYSTEM_INSTRUCTION },
+        { role: "system", content: systemInstruction },
         { role: "user", content: message ?? "" },
       ];
 
